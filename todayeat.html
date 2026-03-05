@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<title>오늘 점심 뭐 먹을래요?</title>
+
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@latest/dist/web/pretendard.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+
+<style>
+  :root{ --bg:#F5F5F5; --orange:#FF9900; --text:#111; --gray:#888; --white:#fff; --bubble-bg: rgba(246, 201, 138, .95); --bubble-text: rgba(143, 80, 0, .95); }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0; overflow: hidden; touch-action: none;}
+  body{ font-family:"Pretendard", sans-serif; background:#0f2227; display:grid; place-items:center; }
+
+  /* === 프레임 === */
+  .phone{ width:390px; height:844px; background:var(--bg); position:relative; overflow:hidden; box-shadow:0 30px 90px rgba(0,0,0,.45); border-radius: 40px; }
+  @media (max-width:420px){ .phone{ width:100vw;height:100vh;border-radius:0;box-shadow:none; } }
+
+  /* === 1. 랜딩 페이지 === */
+  .landingPage { width: 100%; height: 100%; position: absolute; top:0; left:0; display: flex; flex-direction: column; padding: 80px 24px 40px; z-index: 100; background: transparent; transition: transform 0.4s ease-in-out, opacity 0.4s; overflow: hidden; }
+  .landingPage.hidden { transform: translateY(-50px); opacity: 0; pointer-events: none; }
+  #physicsCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; background: var(--bg); }
+  
+  .weatherInfo { font-size: 14px; font-weight: 400; color: var(--gray); margin-bottom: 12px; position: relative; z-index: 10; }
+  .mainTitle { font-size: 28px; line-height: 1.35; font-weight: 600; color: #000; letter-spacing: -0.5px; margin-bottom: auto; position: relative; z-index: 10; }
+  .bigCta { width: 100%; height: 64px; background: var(--orange); color: #fff; border: none; border-radius: 20px; font-size: 18px; font-weight: 600; cursor: pointer; transition: transform 0.1s; box-shadow: 0 12px 24px rgba(255, 153, 0, 0.3); position: relative; z-index: 10; }
+  .bigCta:active { transform: scale(0.96); }
+
+  /* === 2. 필터 모달 === */
+  .modalBackdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.4); z-index: 200; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+  .modalBackdrop.show { opacity: 1; pointer-events: auto; }
+  .bottomSheet { position: absolute; bottom: 0; left: 0; width: 100%; background: #fff; border-radius: 30px 30px 0 0; height: 55%; display: flex; flex-direction: column; transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); overflow: hidden; }
+  .modalBackdrop.show .bottomSheet { transform: translateY(0); }
+  
+  .sheetHeader { display: flex; justify-content: center; align-items: center; position: relative; padding: 24px 24px 10px; background: #fff; flex-shrink: 0; }
+  .sheetTitle { font-size: 20px; font-weight: 700; }
+  .closeBtn { position: absolute; right: 20px; background: none; border: none; font-size: 24px; cursor: pointer; color: #555; }
+  
+  .sheetScrollArea { flex: 1; overflow-y: auto; padding: 10px 24px 80px; -webkit-mask-image: linear-gradient(to bottom, black 85%, transparent 100%); mask-image: linear-gradient(to bottom, black 85%, transparent 100%); }
+  .filterSection { margin-bottom: 24px; }
+  .filterSection h3 { font-size: 16px; font-weight: 700; margin: 0 0 12px 0; }
+  .chipGroup { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { padding: 8px 16px; border-radius: 99px; border: 1px solid #E5E5E5; background: #fff; color: #666; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; }
+  .chip.selected { background: #FFF4E0; border-color: var(--orange); color: var(--orange); font-weight: 600; }
+  .sheetFixedBottom { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px 24px 30px; background: linear-gradient(to top, #fff 80%, rgba(255,255,255,0) 100%); z-index: 10; }
+
+  /* === 3. 룰렛 페이지 === */
+  .roulettePage { position: absolute; inset: 0; background: linear-gradient(180deg, #F6F6F6 0%, #F6F6F6 56%, #F6E3C3 100%); z-index: 50; opacity: 0; pointer-events: none; transition: opacity 0.5s; display: flex; flex-direction: column; }
+  .roulettePage.show { opacity: 1; pointer-events: auto; }
+  .app{ width:100%;height:100%;position:relative;padding:18px; display:flex; flex-direction:column; }
+  
+  .back{ position:absolute; top:10px; left:8px; width:44px; height:44px; display:grid; place-items:center; border-radius:14px; color:#111; user-select:none; cursor: pointer; z-index: 100; }
+  .back svg{ width:26px;height:26px; }
+  .title{ margin-top:90px; text-align:center; font-size:28px; font-weight:600; color:#111; letter-spacing:-.6px; }
+  
+  .redo{ margin-top:10px; display:flex; justify-content:center; align-items:center; gap:6px; font-size:14px; font-weight: 400; color:rgba(0,0,0,.5); cursor: pointer; padding: 10px; }
+  .redo .link{ text-decoration:underline; text-underline-offset:4px; }
+  .redo svg { width: 18px; height: 18px; color: rgba(0,0,0,0.5); }
+  
+  .stage{ margin-top:20px; flex: 1; position:relative; perspective:1000px; touch-action:none; }
+  .cards{ position:absolute; inset:0; transform-style:preserve-3d; pointer-events: none;}
+  
+  .card{ position:absolute; left:0; top:0; width:196px; height:310px; background:#fff; border:1px solid rgba(0,0,0,.06); border-radius:40px; transform-style:preserve-3d; backface-visibility:hidden; user-select:none; overflow:hidden; pointer-events:auto; box-shadow: 0 10px 20px rgba(0,0,0,0.05), 0 6px 6px rgba(0,0,0,0.05); }
+  .cardInner{ height:100%; display:flex; flex-direction:column; align-items:center; padding:18px 14px 16px; gap:8px; }
+  .chipCat{ font-size:14px; color:rgba(0,0,0,.42); margin-top:2px;}
+  .menuName{ font-size:24px; font-weight:700; color:#111; word-break: keep-all; text-align: center; line-height: 1.3; }
+  .foodImg{ margin-top:10px; width:120px; height:120px; border-radius:999px; background:radial-gradient(circle at 35% 30%, #fff 0%, #fff 55%, #fff 100%); display:grid; place-items:center; }
+  .foodImg span{ font-size:72px; filter:drop-shadow(0 10px 10px rgba(0,0,0,.1)); }
+  .cta{ margin-top:auto; width:100%; height:50px; border:none; border-radius:999px; background:var(--orange); color:#fff; font-size:18px; font-weight:600; box-shadow: 0 12px 24px rgba(255, 153, 0, 0.35); cursor: pointer; }
+
+  .bottomArea{ position:absolute; left:0; right:0; bottom:30px; display:flex; flex-direction:column; align-items:center; gap:16px; pointer-events:none; }
+  .bubble{ background: var(--bubble-bg); color: var(--bubble-text); padding:10px 16px; border-radius:14px; font-weight:600; font-size:14px; position:relative; box-shadow: 0 8px 24px rgba(246, 201, 138, 0.4); transition: opacity 0.2s, transform 0.2s; }
+  .bubble::after{ content:""; position:absolute; left:50%; transform:translateX(-50%); bottom:-8px; border-top:8px solid var(--bubble-bg); border-left:8px solid transparent; border-right:8px solid transparent; }
+  
+  .keepBtn{ width:72px; height:72px; border-radius:999px; border:2px solid #FF9900; display:grid; place-items:center; background: transparent; color: #FF9900; font-weight:600; font-size:20px; pointer-events: auto; cursor: pointer; z-index: 100; transition: background .2s, color .2s; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
+  .keepBtn.has-item { background: #FF9900; color: #fff; border-color: #FF9900; box-shadow: 0 12px 24px rgba(255, 153, 0, 0.3); }
+  .keepBtn:active { transform: scale(0.95); }
+  .keepBtn.pop{ animation: pop .35s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+  @keyframes pop{ 0%{transform:scale(1);} 50%{transform:scale(1.45);} 100%{transform:scale(1);} }
+  .keepBtn.shake { animation: shake 0.4s ease-in-out; }
+  @keyframes shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+  .ghost{ position:absolute; top:0; left:0; background:#FF9900; z-index:9999; pointer-events:none; will-change:transform; box-shadow: 0 20px 50px rgba(255,152,0,0.4); }
+
+  /* === 4. KEEP 모달 === */
+  .keepModalWrap { position: absolute; inset: 0; background: rgba(0,0,0,0.65); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+  .keepModalWrap.show { opacity: 1; pointer-events: auto; }
+  .keepModalTitle { color: #fff; font-size: 24px; font-weight: 700; margin-bottom: 20px; text-shadow: 0 2px 10px rgba(0,0,0,0.2); }
+  .keepListCard { width: 340px; background: #fff; border-radius: 24px; padding: 24px 20px; display: flex; flex-direction: column; gap: 16px; max-height: 500px; overflow-y: auto; box-shadow: 0 25px 60px rgba(0,0,0,0.15), 0 10px 20px rgba(0,0,0,0.05); }
+  .keepItem { display: flex; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid #eee; }
+  .keepItem:last-child { border-bottom: none; padding-bottom: 0; }
+  .keepItemImg { width: 50px; height: 50px; border-radius: 99px; background: #f8f8f8; display: grid; place-items: center; font-size: 28px; }
+  .keepItemInfo { flex: 1; }
+  .keepItemCat { font-size: 12px; color: #999; margin-bottom: 2px; }
+  .keepItemName { font-size: 16px; font-weight: 700; color: #111; }
+  .keepItemBtn { padding: 8px 14px; border: 1px solid #FF9900; border-radius: 99px; background: #fff; color: #FF9900; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .keepCloseBtn { margin-top: 24px; width: 56px; height: 56px; border-radius: 99px; background: #fff; border: none; display: grid; place-items: center; font-size: 24px; color: #333; cursor: pointer; box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+</style>
+</head>
+
+<body>
+<div class="phone" id="phone">
+  <div class="landingPage" id="landingPage">
+    <div id="physicsCanvas"></div>
+    <div class="weatherInfo" id="weatherInfo">날씨 정보를 불러오는 중...</div>
+    <div class="mainTitle">오늘 점심<br>뭐 먹을래요?</div>
+    <button class="bigCta" id="openFilterBtn">점심 메뉴 고르기</button>
+  </div>
+
+  <div class="modalBackdrop" id="modalBackdrop">
+    <div class="bottomSheet">
+      <div class="sheetHeader"><div class="sheetTitle">오늘 느낌 고르기</div><button class="closeBtn" id="closeFilterBtn">✕</button></div>
+      <div class="sheetScrollArea">
+        <div class="filterSection"><h3>음식 종류 (최대 5개)</h3><div class="chipGroup" id="typeGroup"></div></div>
+        <div class="filterSection"><h3>느낌 (최대 5개)</h3><div class="chipGroup" id="feelGroup"></div></div>
+      </div>
+      <div class="sheetFixedBottom"><button class="bigCta" id="startRouletteBtn">결과 보기</button></div>
+    </div>
+  </div>
+
+  <div class="roulettePage" id="roulettePage">
+    <div class="app" id="app">
+      <div class="back" id="backToLanding"><svg viewBox="0 0 24 24" fill="none"><path d="M15 5L8 12l7 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="title">이건 어때요?</div>
+      <div class="redo" id="redoBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        <div class="link">다시 돌리기</div>
+      </div>
+      <div class="stage" id="stage"><div class="cards" id="cards"></div></div>
+      <div class="bottomArea"><div class="bubble" id="bubble">아래로 당겨서 KEEP 하세요!</div><div class="keepBtn" id="keepBtn"><span id="keepLabel">KEEP</span></div></div>
+    </div>
+  </div>
+
+  <div class="keepModalWrap" id="keepModalWrap">
+    <div class="keepModalTitle">KEEP</div>
+    <div class="keepListCard" id="keepListCard"></div>
+    <button class="keepCloseBtn" id="closeKeepModalBtn">✕</button>
+  </div>
+</div>
+
+<script>
+/* =========================================
+   1. DATA CONFIG
+   ========================================= */
+const FULL_DB=[
+  {name:"김치찌개",cat:["한식","국물"],feel:["매운","화끈한"],emoji:"🥘"},{name:"된장찌개",cat:["한식","국물"],feel:["담백한","행복한"],emoji:"🍲"},{name:"비빔밥",cat:["한식","밥"],feel:["가벼운","담백한"],emoji:"🥗"},
+  {name:"삼겹살",cat:["한식","고기"],feel:["헤비한","기름진"],emoji:"🥓"},{name:"불고기",cat:["한식","고기"],feel:["달콤한","행복한"],emoji:"🍖"},{name:"국밥",cat:["한식","밥"],feel:["행복한","해장"],emoji:"🍚"},
+  {name:"제육볶음",cat:["한식","고기"],feel:["매운","달콤한"],emoji:"🌶️"},{name:"부대찌개",cat:["한식","국물"],feel:["화끈한","기름진"],emoji:"🥘"},{name:"갈비탕",cat:["한식","국물"],feel:["따뜻한","든든한"],emoji:"🥣"},
+  {name:"수제비",cat:["한식","면"],feel:["담백한","따뜻한"],emoji:"🥣"},{name:"칼국수",cat:["한식","면"],feel:["시원한","담백한"],emoji:"🍜"},{name:"콩나물국밥",cat:["한식","국물"],feel:["해장","깔끔한"],emoji:"🍚"},
+  {name:"순대국",cat:["한식","국물"],feel:["든든한","담백한"],emoji:"🍲"},{name:"뼈해장국",cat:["한식","국물"],feel:["해장","헤비한"],emoji:"🥘"},{name:"육회비빔밥",cat:["한식","밥"],feel:["신선한","담백한"],emoji:"🥗"},
+  {name:"냉면",cat:["한식","면"],feel:["시원한","깔끔한"],emoji:"🍜"},{name:"초밥",cat:["일식","밥"],feel:["가벼운","깔끔한"],emoji:"🍣"},{name:"돈카츠",cat:["일식","튀김"],feel:["행복한","바삭한"],emoji:"🍱"},
+  {name:"라멘",cat:["일식","면"],feel:["기름진","해장"],emoji:"🍜"},{name:"우동",cat:["일식","면"],feel:["담백한","따뜻한"],emoji:"🍥"},{name:"메밀소바",cat:["일식","면"],feel:["가벼운","시원한"],emoji:"🥢"},
+  {name:"규동",cat:["일식","밥"],feel:["간편한","든든한"],emoji:"🍚"},{name:"사케동",cat:["일식","밥"],feel:["깔끔한","신선한"],emoji:"🍣"},{name:"텐동",cat:["일식","튀김"],feel:["바삭한","기름진"],emoji:"🍤"},
+  {name:"가츠동",cat:["일식","밥"],feel:["든든한","행복한"],emoji:"🍛"},{name:"마른모밀",cat:["일식","면"],feel:["시원한","가벼운"],emoji:"🥢"},{name:"짜장면",cat:["중식","면"],feel:["기름진","달콤한"],emoji:"🥣"},
+  {name:"짬뽕",cat:["중식","면"],feel:["화끈한","해장"],emoji:"🔥"},{name:"탕수육",cat:["중식","튀김"],feel:["달콤한","행복한"],emoji:"🍖"},{name:"마라탕",cat:["중식","국물"],feel:["화끈한","자극적인"],emoji:"🥘"},
+  {name:"마라상궈",cat:["중식","볶음"],feel:["자극적인","매운"],emoji:"🌶️"},{name:"탄탄면",cat:["중식","면"],feel:["고소한","매운"],emoji:"🍜"},{name:"볶음밥",cat:["중식","밥"],feel:["기름진","간편한"],emoji:"🍛"},
+  {name:"파스타",cat:["양식","면"],feel:["센치한","분위기"],emoji:"🍝"},{name:"스테이크",cat:["양식","고기"],feel:["헤비한","고급진"],emoji:"🥩"},{name:"피자",cat:["양식","빵"],feel:["기름진","행복한"],emoji:"🍕"},
+  {name:"햄버거",cat:["양식","빵"],feel:["헤비한","간편한"],emoji:"🍔"},{name:"샌드위치",cat:["양식","빵"],feel:["가벼운","간편한"],emoji:"🥪"},{name:"리조또",cat:["양식","밥"],feel:["부드러운","담백한"],emoji:"🍛"},
+  {name:"뇨끼",cat:["양식","면"],feel:["색다른","담백한"],emoji:"🥟"},{name:"오므라이스",cat:["양식","밥"],feel:["담백한","행복한"],emoji:"🍛"},{name:"쌀국수",cat:["동남아","면"],feel:["담백한","해장"],emoji:"🍜"},
+  {name:"팟타이",cat:["동남아","면"],feel:["색다른","달콤한"],emoji:"🍤"},{name:"나시고랭",cat:["동남아","밥"],feel:["색다른","짭짤한"],emoji:"🍛"},{name:"월남쌈",cat:["동남아","채소"],feel:["신선한","깔끔한"],emoji:"🌯"},
+  {name:"분짜",cat:["동남아","면"],feel:["색다른","시원한"],emoji:"🥢"},{name:"카레",cat:["인도","밥"],feel:["색다른","매운"],emoji:"🍛"},{name:"타코",cat:["이색맛집","빵"],feel:["색다른","가벼운"],emoji:"🌮"},
+  {name:"퀘사디아",cat:["이색맛집","빵"],feel:["기름진","고소한"],emoji:"🍕"},{name:"브리또",cat:["이색맛집","밥"],feel:["든든한","간편한"],emoji:"🌯"},{name:"샐러드",cat:["샐러드","가벼운"],feel:["가벼운","건강한"],emoji:"🥗"},
+  {name:"포케",cat:["포케","밥"],feel:["가벼운","신선한"],emoji:"🥗"},{name:"떡볶이",cat:["분식","매운"],feel:["매운","자극적인"],emoji:"🌶️"},{name:"김밥",cat:["분식","밥"],feel:["간편한","담백한"],emoji:"🍙"},
+  {name:"쫄면",cat:["분식","면"],feel:["매운","시원한"],emoji:"🍜"},{name:"라면",cat:["분식","면"],feel:["매운","간편한"],emoji:"🍜"},{name:"돈까스김밥",cat:["분식","밥"],feel:["든든한","기름진"],emoji:"🍙"},
+  {name:"케이크",cat:["디저트","빵"],feel:["달콤한","행복한"],emoji:"🍰"},{name:"마카롱",cat:["디저트","달콤한"],feel:["달콤한","가벼운"],emoji:"🍩"},{name:"도넛",cat:["디저트","빵"],feel:["달콤한","기름진"],emoji:"🍩"},
+  {name:"순두부찌개",cat:["한식","국물"],feel:["매운","부드러운"],emoji:"🥘"},{name:"낙지볶음",cat:["한식","해산물"],feel:["매운","자극적인"],emoji:"🐙"},{name:"보쌈정식",cat:["한식","고기"],feel:["든든한","행복한"],emoji:"🍱"},
+  {name:"곰탕",cat:["한식","국물"],feel:["따뜻한","담백한"],emoji:"🥣"},{name:"삼계탕",cat:["한식","국물"],feel:["건강한","든든한"],emoji:"🍗"},{name:"회덮밥",cat:["일식","밥"],feel:["신선한","깔끔한"],emoji:"🥗"},
+  {name:"치킨가츠동",cat:["일식","밥"],feel:["바삭한","든든한"],emoji:"🍛"},{name:"야키소바",cat:["일식","면"],feel:["짭짤한","색다른"],emoji:"🍝"},{name:"나가사키짬뽕",cat:["일식","면"],feel:["담백한","해장"],emoji:"🍜"},
+  {name:"유부초밥",cat:["일식","밥"],feel:["가벼운","간편한"],emoji:"🍙"},{name:"꿔바로우",cat:["중식","고기"],feel:["달콤한","바삭한"],emoji:"🍖"},{name:"마파두부",cat:["중식","밥"],feel:["매운","부드러운"],emoji:"🍛"},
+  {name:"유산슬",cat:["중식","고기"],feel:["담백한","고급진"],emoji:"🍲"},{name:"고추잡채",cat:["중식","채소"],feel:["매운","색다른"],emoji:"🫑"},{name:"계란볶음밥",cat:["중식","밥"],feel:["간편한","고소한"],emoji:"🍛"},
+  {name:"봉골레파스타",cat:["양식","면"],feel:["깔끔한","담백한"],emoji:"🍝"},{name:"라자냐",cat:["양식","면"],feel:["헤비한","고소한"],emoji:"🥘"},{name:"에그베네딕트",cat:["양식","빵"],feel:["가벼운","분위기"],emoji:"🍳"},
+  {name:"프렌치토스트",cat:["양식","빵"],feel:["달콤한","부드러운"],emoji:"🍞"},{name:"감바스",cat:["양식","해산물"],feel:["기름진","향긋한"],emoji:"🦐"},{name:"미고랭",cat:["동남아","면"],feel:["짭짤한","색다른"],emoji:"🍝"},
+  {name:"똠양꿍",cat:["동남아","국물"],feel:["색다른","화끈한"],emoji:"🍲"},{name:"뿌팟봉커리",cat:["동남아","해산물"],feel:["고속한","고급진"],emoji:"🦀"},{name:"분보싸오",cat:["동남아","면"],feel:["신선한","깔끔한"],emoji:"🥗"},
+  {name:"반미",cat:["동남아","빵"],feel:["간편한","바삭한"],emoji:"🥖"},{name:"콥샐러드",cat:["샐러드","가벼운"],feel:["신선한","건강한"],emoji:"🥗"},{name:"연어포케",cat:["포케","밥"],feel:["신선한","건강한"],emoji:"🥗"},
+  {name:"비빔만두",cat:["분식","튀김"],feel:["매운","바삭한"],emoji:"🥟"},{name:"김치볶음밥",cat:["한식","밥"],feel:["매운","간편한"],emoji:"🍳"},{name:"크로플",cat:["디저트","빵"],feel:["달콤한","바삭한"],emoji:"🥐"}
+];
+
+const FILTER_TYPES = ["한식","일식","양식","중식","동남아","분식","밥","면","국물","고기","해산물","튀김","빵","채소","볶음","디저트","샐러드","포케","이색맛집","인도"];
+const FILTER_FEELS = ["가벼운","기름진","달콤한","매운","해장","담백한","헤비한","행복한","화끈한","따뜻한","든든한","시원한","깔끔한","신선한","색다른"];
+
+/* =========================================
+   2. UI LOGIC (필터, 날씨, 모달)
+   ========================================= */
+let selectedTypes = new Set();
+let selectedFeels = new Set();
+
+const landingPage = document.getElementById('landingPage');
+const modalBackdrop = document.getElementById('modalBackdrop');
+const typeGroup = document.getElementById('typeGroup');
+const feelGroup = document.getElementById('feelGroup');
+const weatherInfo = document.getElementById('weatherInfo');
+
+function createChips(items, container, setObj) {
+  items.forEach(text => {
+    const btn = document.createElement('div'); btn.className = 'chip'; btn.textContent = text;
+    btn.addEventListener('click', () => {
+      if(setObj.has(text)) setObj.delete(text);
+      else {
+        if(setObj.size >= 5) { alert("각 카테고리당 최대 5개까지만 선택할 수 있어요!"); return; }
+        setObj.add(text);
+      }
+      btn.classList.toggle('selected', setObj.has(text));
+    });
+    container.appendChild(btn);
+  });
+}
+createChips(FILTER_TYPES, typeGroup, selectedTypes);
+createChips(FILTER_FEELS, feelGroup, selectedFeels);
+
+document.getElementById('openFilterBtn').addEventListener('click', () => modalBackdrop.classList.add('show'));
+document.getElementById('closeFilterBtn').addEventListener('click', () => modalBackdrop.classList.remove('show'));
+
+async function initWeather() {
+  const today = new Date();
+  const dateStr = `${String(today.getFullYear()).slice(2)}년 ${today.getMonth()+1}월 ${today.getDate()}일`;
+  try {
+    const res = await Promise.race([
+      fetch('https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.9780&current_weather=true&timezone=Asia%2FSeoul'),
+      new Promise((_, r) => setTimeout(() => r('timeout'), 2000))
+    ]);
+    const data = await res.json();
+    const code = data.current_weather.weathercode;
+    let wText = "☀️ 맑음";
+    if (code >= 1 && code <= 3) wText = "☁️ 흐림";
+    else if (code >= 45 && code <= 48) wText = "🌫️ 안개";
+    else if (code >= 51 && code <= 67) wText = "☔️ 비";
+    else if (code >= 71 && code <= 77) wText = "🌨️ 눈";
+    const text = `${dateStr} ${wText}`;
+    if(weatherInfo) weatherInfo.textContent = text;
+  } catch(e) { if(weatherInfo) weatherInfo.textContent = dateStr; }
+}
+initWeather();
+
+/* =========================================
+   3. PHYSICS ENGINE (랜딩 아이콘)
+   ========================================= */
+function initFallingIcons() {
+  const Engine = Matter.Engine, Render = Matter.Render, World = Matter.World, Bodies = Matter.Bodies, Runner = Matter.Runner;
+  const container = document.getElementById('physicsCanvas');
+  const engine = Engine.create();
+  const world = engine.world;
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+
+  const render = Render.create({
+    element: container, engine: engine,
+    options: { width: width, height: height, background: 'transparent', wireframes: false }
+  });
+
+  const ground = Bodies.rectangle(width/2, height+30, width, 60, { isStatic: true, render: { visible: false } });
+  const leftWall = Bodies.rectangle(-30, height/2, 60, height, { isStatic: true, render: { visible: false } });
+  const rightWall = Bodies.rectangle(width+30, height/2, 60, height, { isStatic: true, render: { visible: false } });
+  World.add(world, [ground, leftWall, rightWall]);
+
+  const allEmojis = ["🍔","🍕","🍜","🍱","🥘","🍣","🍤","🍩","🍪","🍗","🥓","🥞"];
+  let availableEmojis = [...allEmojis];
+  availableEmojis.sort(() => Math.random() - 0.5);
+
+  let count = 0; const maxIcons = 7;
+
+
+    const dropInterval = setInterval(() => {
+    if(count >= maxIcons) { clearInterval(dropInterval); return; }
+    
+    if(availableEmojis.length === 0) {
+        availableEmojis = [...allEmojis];
+        availableEmojis.sort(() => Math.random() - 0.5);
+    }
+    const emoji = availableEmojis.pop();
+    const x = Math.random() * (width - 180) + 90;
+    const baseSize = 100; 
+    const scale = Math.random() * (1.6 - 0.8) + 1.2; 
+    const radius = (baseSize * scale) / 2;
+
+    const circle = Bodies.circle(x, -150, radius, {
+      restitution: 0.5, // 0.6에서 0.5로 살짝 줄이면 덜 통통거려서 안정적입니다.
+      render: { opacity: 0 }
+    });
+    circle.emoji = emoji;
+    circle.emojiSize = baseSize * scale; 
+
+    World.add(world, circle);
+    count++;
+  }, 500);
+
+  Matter.Events.on(render, 'afterRender', function() {
+    const ctx = render.context; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const bodies = Matter.Composite.allBodies(world);
+    bodies.forEach(body => {
+      if(body.emoji) {
+        ctx.save(); ctx.translate(body.position.x, body.position.y); ctx.rotate(body.angle);
+        ctx.font = `${body.emojiSize}px serif`; ctx.fillText(body.emoji, 0, 0); ctx.restore();
+      }
+    });
+  });
+  Runner.run(Runner.create(), engine); Render.run(render);
+}
+window.addEventListener('load', initFallingIcons);
+
+/* =========================================
+   4. ROULETTE LOGIC
+   ========================================= */
+document.getElementById('startRouletteBtn').addEventListener('click', () => {
+  let filtered = FULL_DB.filter(item => {
+    const typeOk = selectedTypes.size === 0 || [...selectedTypes].some(t => item.cat.includes(t));
+    const feelOk = selectedFeels.size === 0 || [...selectedFeels].some(f => item.feel.includes(f));
+    return typeOk && feelOk;
+  });
+  if(filtered.length === 0) { alert("조건에 맞는 메뉴가 없어 전체 메뉴에서 추천할게요!"); filtered = FULL_DB; }
+  initRouletteWithData(filtered);
+  modalBackdrop.classList.remove('show');
+  landingPage.classList.add('hidden');
+  document.getElementById('roulettePage').classList.add('show');
+  setTimeout(() => { spinToRandom(); }, 600);
+});
+
+document.getElementById('backToLanding').addEventListener('click', () => {
+  document.getElementById('roulettePage').classList.remove('show');
+  landingPage.classList.remove('hidden');
+});
+
+let activeData=[], pool=[], kept=[];
+let centerRaw=0, keepOffset=0;
+let dragging=false, mode=null, sx=0, sy=0, startCenterRaw=0;
+let animating=false, suctionLock=false;
+let dragStartIndex = 0; // [One-Card Swipe] 드래그 시작 시점의 카드 인덱스
+
+const stage = document.getElementById('stage'), cardsWrap = document.getElementById('cards');
+const redoBtn = document.getElementById('redoBtn'), bubble = document.getElementById('bubble');
+const keepBtn = document.getElementById('keepBtn'), keepLabel = document.getElementById('keepLabel');
+const keepModalWrap = document.getElementById('keepModalWrap'), keepListCard = document.getElementById('keepListCard');
+
+const CARD_W=196, CARD_H=310, R_X=380, R_Y=180, STEP=44*Math.PI/180, MAX_KEEP=3;
+
+const slots=[];
+cardsWrap.innerHTML='';
+for(let i=0;i<3;i++){
+  const el=document.createElement('div'); el.className='card';
+  el.innerHTML=`<div class="cardInner"><div class="chipCat"></div><div class="menuName"></div><div class="foodImg"><span></span></div><button class="cta" type="button">식당 찾기</button></div>`;
+  cardsWrap.appendChild(el); slots.push(el);
+}
+
+function initRouletteWithData(dataList){
+  activeData=[...dataList]; while(activeData.length<5) activeData=[...activeData,...dataList];
+  pool=activeData.map((_,i)=>i); kept=[]; centerRaw=0; keepOffset=0;
+  updateKeepUI(); setBubble('아래로 당겨서 KEEP 하세요!'); render(); snapToNearest();
+}
+
+const easeOutCubic=t=>1-Math.pow(1-t,3), easeInQuad=t=>t*t, clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
+function normRaw(x,n){if(n<=0)return 0; let v=x%n; if(v<0)v+=n; return v;}
+function wrapIdx(i,n){if(n<=0)return 0; let v=i%n; if(v<0)v+=n; return v;}
+function signedRingDist(t,c,n){let d=t-c; d=((d+n/2)%n)-n/2; return d;}
+function nearestRawForNormInt(s,t,n){ const sn=normRaw(s,n), b=s-sn, c=[b+t, b+t+n, b+t-n]; return c.reduce((best,cur)=> Math.abs(cur-s)<Math.abs(best-s)?cur:best, c[0]); }
+function randInt(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
+
+function setBubble(text,pulse=false){ bubble.textContent=text; bubble.style.opacity='1'; if(pulse){ bubble.style.transform='translateY(-3px)'; setTimeout(()=>bubble.style.transform='',200); } }
+function updateKeepUI(){ const c=kept.length; if(c<=0){ keepLabel.textContent='KEEP'; keepBtn.classList.remove('has-item'); }else{ keepLabel.textContent=String(c); keepBtn.classList.add('has-item'); } }
+function popKeep(){ keepBtn.classList.remove('pop'); void keepBtn.offsetWidth; keepBtn.classList.add('pop'); }
+function shakeKeep(){ keepBtn.classList.remove('shake'); void keepBtn.offsetWidth; keepBtn.classList.add('shake'); }
+
+keepBtn.addEventListener('click', () => { if(kept.length > 0) { renderKeepList(); keepModalWrap.classList.add('show'); } else shakeKeep(); });
+document.getElementById('closeKeepModalBtn').addEventListener('click', () => keepModalWrap.classList.remove('show'));
+
+function renderKeepList() {
+  keepListCard.innerHTML = '';
+  kept.forEach(idx => {
+    const item = activeData[idx];
+    const el = document.createElement('div'); el.className = 'keepItem';
+    el.innerHTML = `<div class="keepItemImg">${item.emoji}</div><div class="keepItemInfo"><div class="keepItemCat">${item.cat[0]}</div><div class="keepItemName">${item.name}</div></div><button class="keepItemBtn" onclick="window.open('https://map.naver.com/p/search/${encodeURIComponent('을지로입구역 '+item.name+' 맛집')}', '_blank')">식당찾기</button>`;
+    keepListCard.appendChild(el);
+  });
+}
+
+function render(){
+  const n=pool.length; if(n<=0){slots.forEach(s=>s.style.visibility='hidden');return;} else slots.forEach(s=>s.style.visibility='visible');
+  const stRect = stage.getBoundingClientRect(), baseCY = stRect.height * 0.38, baseCX = stRect.width / 2;
+  const c=normRaw(centerRaw,n), sel=wrapIdx(Math.round(c),n), l=wrapIdx(sel-1,n), r=wrapIdx(sel+1,n);
+  let frac=c-Math.round(c); if(frac>0.5) frac-=1; if(frac<-0.5) frac+=1;
+  const dataArr=[{pidx:l,d:-1-frac,slot:"L"},{pidx:sel,d:-frac,slot:"C"},{pidx:r,d:1-frac,slot:"R"}];
+  const morphP = clamp(keepOffset/120, 0, 1), dragP = clamp(keepOffset/200, 0, 1);
+  dataArr.forEach((sd,k)=>{
+    const el=slots[k], item=activeData[pool[sd.pidx]];
+    el.querySelector('.chipCat').textContent=item.cat[0]; el.querySelector('.menuName').textContent=item.name;
+    el.querySelector('.foodImg span').textContent=item.emoji; el.querySelector('.cta').dataset.menu=item.name;
+    const th=sd.d*STEP, cx=baseCX + Math.sin(th)*R_X;
+    let yOff = (1-Math.cos(th))*R_Y; if(sd.slot==="C") yOff += keepOffset;
+    const cy = baseCY + yOff;
+    let cw=CARD_W, ch=CARD_H, cr=40;
+    if(sd.slot==="C"){ cw=lerp(CARD_W, 70, morphP); ch=lerp(CARD_H, 70, morphP); }
+    const isS=(sd.slot==="C"), z=isS?100:0, sc=isS?lerp(1.15,1,morphP):0.9, rZ=sd.slot==="L"?-12:sd.slot==="R"?12:0;
+    el.style.width=`${cw}px`; el.style.height=`${ch}px`; el.style.borderRadius=`${cr}px`;
+    el.style.zIndex=String(isS?1000:500-Math.abs(sd.d)*100);
+    el.style.transform=`translate3d(${cx-cw/2}px, ${cy-ch/2}px, ${z}px) rotateZ(${rZ}deg) scale(${sc})`;
+    el.querySelector('.cardInner').style.opacity = isS?String(1-morphP):'1';
+    if(isS){
+      el.style.background = morphP>0.2?'#FF9900':'#FFF'; el.style.borderColor = morphP>0.2?'transparent':'rgba(0,0,0,.06)';
+      el.style.boxShadow = `0 ${30+10*dragP}px ${60+20*dragP}px rgba(0,0,0,${0.12+0.05*dragP}), 0 ${10+5*dragP}px ${20+10*dragP}px rgba(0,0,0,${0.08+0.03*dragP})`;
+    } else { el.style.background='#FFF'; el.style.borderColor='rgba(0,0,0,.06)'; el.style.boxShadow='0 10px 20px rgba(0,0,0,0.05), 0 6px 6px rgba(0,0,0,0.05)'; }
+  });
+}
+
+function animateCenterRawTo(target, ms){ animating=true; const start=centerRaw, t0=performance.now(); function tick(now){ const t=Math.min(1,(now-t0)/ms); centerRaw=start+(target-start)*easeOutCubic(t); render(); if(t<1) requestAnimationFrame(tick); else { centerRaw=target; render(); animating=false; } } requestAnimationFrame(tick); }
+function snapToNearest(){ const n=pool.length; if(n<=0)return; const c=normRaw(centerRaw,n), tI=wrapIdx(Math.round(c),n), tR=nearestRawForNormInt(centerRaw,tI,n); animateCenterRawTo(tR, 250); }
+
+/* [다시 돌리기] 초기화 로직: Keep 목록 및 툴팁 문구 리셋 */
+function spinToRandom(){ 
+  if(animating||suctionLock)return; 
+  kept=[]; updateKeepUI(); setBubble('아래로 당겨서 KEEP 하세요!');
+  pool=activeData.map((_,i)=>i); 
+  const n=pool.length; if(n<=0)return; animating=true; keepOffset=0; const start=centerRaw, tI=randInt(0,n-1), extra=randInt(4,7)*(Math.random()<.5?1:-1), endR=start+signedRingDist(tI,wrapIdx(Math.round(normRaw(start,n)),n),n)+extra, t0=performance.now(); function tick(now){ const t=Math.min(1,(now-t0)/1500), e=1-Math.pow(1-t,4); centerRaw=start+(endR-start)*e; render(); if(t<1) requestAnimationFrame(tick); else { centerRaw=endR; render(); animating=false; snapToNearest(); } } requestAnimationFrame(tick); 
+}
+redoBtn.addEventListener('click', spinToRandom);
+
+function suctionKeep(){
+  if(suctionLock)return; const n=pool.length; if(n<=0)return; suctionLock=true;
+  const sI=wrapIdx(Math.round(normRaw(centerRaw,n)), n), vI=pool[sI], centerEl=slots[1], rect=centerEl.getBoundingClientRect(), kRect=keepBtn.getBoundingClientRect();
+  centerEl.style.opacity='0'; const ghost=document.createElement('div'); ghost.className='ghost'; document.body.appendChild(ghost);
+  const sS=70; ghost.style.width=sS+'px'; ghost.style.height=sS+'px'; ghost.style.borderRadius='35px';
+  const sX=rect.left+rect.width/2, sY=rect.top+rect.height/2, eX=kRect.left+kRect.width/2, eY=kRect.top+kRect.height/2;
+  ghost.style.transform=`translate3d(${sX-sS/2}px, ${sY-sS/2}px, 0)`;
+  const t0=performance.now(); function tick(now){ const t=clamp((now-t0)/400,0,1), e=easeInQuad(t), cX=lerp(sX,eX,e), cY=lerp(sY,eY,e), sc=lerp(1,0.5,e); ghost.style.transform=`translate3d(${cX-sS/2}px, ${cY-sS/2}px, 0) scale(${sc})`; if(t<1) requestAnimationFrame(tick); else { ghost.remove(); kept.push(vI); pool=pool.filter(v=>v!==vI); updateKeepUI(); popKeep(); setBubble('메뉴가 킵 되었습니다!', true); keepOffset=0; if(pool.length>0){ const nN=pool.length, tgt=Math.min(sI,nN-1); centerRaw=nearestRawForNormInt(centerRaw,tgt,nN); } else centerRaw=0; centerEl.style.opacity='1'; render(); snapToNearest(); suctionLock=false; } } requestAnimationFrame(tick);
+}
+
+/* =========================================
+   5. INPUT HANDLERS (One-Card Swipe)
+   ========================================= */
+stage.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.cta')) return;
+  if(animating||suctionLock) return;
+  dragging=true; mode=null;
+  sx=e.clientX; sy=e.clientY;
+  startCenterRaw=centerRaw;
+  dragStartIndex = Math.round(centerRaw); // 시작 인덱스 고정
+  stage.setPointerCapture(e.pointerId);
+});
+
+stage.addEventListener('pointermove',e=>{
+  if(!dragging||animating||suctionLock) return;
+  const dx=e.clientX-sx, dy=e.clientY-sy;
+  
+  if(!mode){
+    if(Math.abs(dx)>Math.abs(dy)+5) mode='h';
+    else if(dy>10) mode='v';
+    else return;
+  }
+  
+  if(mode==='h'){
+    // [수정] 한 칸 이상 못 넘어가게 저항감(Resistance) 적용
+    let diff = -dx / 220; // 드래그 감도
+    // 고무줄 효과: 1칸 넘어가면 움직임 둔화
+    if(diff > 1) diff = 1 + (diff-1)*0.2;
+    if(diff < -1) diff = -1 + (diff+1)*0.2;
+    
+    centerRaw = dragStartIndex + diff; // 시작점 기준 이동
+    keepOffset=0; render();
+  } else if (mode==='v') {
+    // Keep 드래그 로직
+    if(kept.length>=MAX_KEEP){ keepOffset = Math.max(0, dy); }
+    else {
+      const kR=keepBtn.getBoundingClientRect(), sR=stage.getBoundingClientRect();
+      const cBY=sR.top+(sR.height*0.38), mD=kR.top-cBY-50;
+      keepOffset=Math.min(Math.max(0,dy),mD);
+    }
+    render();
+  }
+});
+
+stage.addEventListener('pointerup',e=>{
+  if(!dragging) return; dragging=false;
+  
+  if(mode==='h'){
+    // [수정] 스냅 로직: 20% 이상 움직이면 다음/이전 칸으로 확정
+    const currentDiff = centerRaw - dragStartIndex;
+    let targetIndex = dragStartIndex;
+    
+    if(currentDiff > 0.2) targetIndex = dragStartIndex + 1;
+    else if(currentDiff < -0.2) targetIndex = dragStartIndex - 1;
+    
+    animateCenterRawTo(targetIndex, 300); // 300ms 동안 쫀득하게 이동
+  } else if(mode==='v' && keepOffset > 100){
+    if(kept.length >= MAX_KEEP) {
+      shakeKeep(); setBubble('최대 3개까지만 담을 수 있어요!', true);
+      const st=keepOffset, t0=performance.now();
+      function tick(now){ const t=Math.min(1,(now-t0)/200); keepOffset=st*(1-t); render(); if(t<1) requestAnimationFrame(tick); else { keepOffset=0; render(); snapToNearest(); } }
+      requestAnimationFrame(tick);
+    } else { suctionKeep(); }
+  } else {
+    // 제자리 복귀
+    const st=keepOffset, t0=performance.now();
+    function tick(now){ const t=Math.min(1,(now-t0)/200); keepOffset=st*(1-t); render(); if(t<1) requestAnimationFrame(tick); else { keepOffset=0; render(); snapToNearest(); } }
+    requestAnimationFrame(tick);
+  }
+});
+
+stage.addEventListener('pointercancel',()=>{ dragging=false; keepOffset=0; render(); snapToNearest(); });
+cardsWrap.addEventListener('click',e=>{ const btn=e.target.closest('.cta'); if(btn){ e.stopPropagation(); const menu=btn.dataset.menu; if(menu) window.open(`https://map.naver.com/p/search/${encodeURIComponent('을지로입구역 '+menu+' 맛집')}`,'_blank'); } });
+</script>
+</body>
+</html>o
